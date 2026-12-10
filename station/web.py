@@ -29,6 +29,7 @@ from station.radio_diagnostics import sample_window, evidence_label
 from station.radio_trends import trend
 from station.node_adverts import coords_ok, advertise_wait
 from station.secure import seal_key
+from station.channel_keys import explicit_channel_key
 from station.db import (initialize, Session, Contact, NodeLocation, Message, Sample, Alert, AddressEntry, RxActivity, TxEvidence,
                         Command, RadioEvent, StationStatus, utcnow)
 from station.db import DigestSettings, DigestDelivery
@@ -50,7 +51,7 @@ async def station_lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title='MeshCore Station 0.8.9', docs_url=None, redoc_url=None,
+app = FastAPI(title='MeshCore Station 0.9.0', docs_url=None, redoc_url=None,
               openapi_url=None, lifespan=station_lifespan)
 BASE = Path(__file__).resolve().parent.parent
 app.mount('/assets', StaticFiles(directory=BASE / 'static'), name='assets')
@@ -159,7 +160,7 @@ def status(session=Depends(user_session)):
 
 @app.get('/api/version')
 def version(session=Depends(user_session)):
-    return {'version': '0.8.9', 'release': 'Readable radio uptime and release documentation cleanup'}
+    return {'version': '0.9.0', 'release': 'Explicit channel types and collector recovery'}
 
 @app.get('/api/radio/diagnostics')
 def radio_diagnostics(hours: int = 24, session=Depends(user_session)):
@@ -194,7 +195,7 @@ def radio_diagnostics(hours: int = 24, session=Depends(user_session)):
     def val(key):
         row = status_rows.get(key)
         return (row.value or {}) if row else {}
-    return {'version': '0.8.9', 'window_hours': hours,
+    return {'version': '0.9.0', 'window_hours': hours,
             'collector_online': bool(age is not None and age < 35 and reported.get('connected')),
             'heartbeat_age_secs': age, 'traffic': sample_window(samples, now),
             'routing': {'observed': val('routing_observed'),
@@ -754,6 +755,7 @@ def routing_update(body: RoutingSettings, session=Depends(require_csrf)):
 class ChannelUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=31)
     secret_hex: str | None = None
+    key_mode: Literal['public', 'hashtag', 'private', 'preserve'] | None = None
 
 class ChannelDelete(BaseModel):
     confirm: str
@@ -765,7 +767,8 @@ def channel_list(session=Depends(user_session)):
         items = value.value if value and isinstance(value.value, list) else []
     indexed = {x.get('index'): x for x in items if isinstance(x, dict)}
     return {'slots': [{'index': i, 'name': str(indexed.get(i, {}).get('name') or ''),
-                       'configured': bool(indexed.get(i, {}).get('name'))} for i in range(8)],
+                       'configured': bool(indexed.get(i, {}).get('name')),
+                       'key_kind': indexed.get(i, {}).get('key_kind', 'unknown')} for i in range(8)],
             'source': 'T114 cached channel listing, secrets hidden'}
 
 @app.post('/api/channels/refresh')
@@ -779,11 +782,20 @@ def channel_refresh(session=Depends(require_csrf)):
 def channel_update(index: int, body: ChannelUpdate, session=Depends(require_csrf)):
     if not 0 <= index <= 7: raise HTTPException(422, 'Channel index must be 0-7')
     name = body.name.strip()
-    if not name: raise HTTPException(422, 'Channel name must not be blank')
+    if not name or len(name.encode('utf-8')) > 31 or '\x00' in name:
+        raise HTTPException(422, 'Channel name must be 1–31 UTF-8 bytes, without NUL')
     secret = (body.secret_hex or '').strip() or None
     if secret is not None and not re.fullmatch(r'[0-9a-fA-F]{32}', secret):
         raise HTTPException(422, 'Shared key must be exactly 32 hexadecimal characters (16 bytes)')
+    if body.key_mode in ('public', 'hashtag', 'private'):
+        try:
+            explicit_channel_key(body.key_mode, name, bytes.fromhex(secret) if secret else None)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+    elif body.key_mode == 'preserve' and secret is not None:
+        raise HTTPException(422, 'Preserve mode does not accept a replacement key')
     args = {'index': index, 'name': name}
+    if body.key_mode is not None: args['key_mode'] = body.key_mode
     if secret is not None: args['sealed_key'] = seal_key(secret.lower())
     with Session.begin() as db:
         item = Command(kind='set_channel', args=args, state='pending')

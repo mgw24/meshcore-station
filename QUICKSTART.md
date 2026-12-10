@@ -48,6 +48,6 @@ The default application host port is `8088`, configurable through `APP_PORT`. Th
 
 Open the web application, check Radio Monitor, Messages, Channels, and Grafana. An online radio and successful transmit acceptance do **not** guarantee another node received a message.
 
-Review the three retained recent release notes: [0.8.7](RELEASE-0.8.7.md), [0.8.8](RELEASE-0.8.8.md), and [0.8.9](RELEASE-0.8.9.md).
+Review the three retained recent release notes: [0.8.8](RELEASE-0.8.8.md), [0.8.9](RELEASE-0.8.9.md), and [0.9.0](RELEASE-0.9.0.md).
 
 The README contains a prominent **AI Development Disclosure**. All changes should pass the protected `main` branch's automated tests before merging.

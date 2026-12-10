@@ -1,4 +1,4 @@
-# MeshCore Station 0.8.9
+# MeshCore Station 0.9.0
 
 **MeshCore Station** is a self-hosted web console for operating and monitoring a MeshCore USB Companion radio. It is built for a Heltec T114 V2 connected to an Ubuntu Linux server or virtual machine, with browser access from desktop and mobile devices.
 
@@ -75,7 +75,7 @@ Configure the actual reverse-proxy routes and HTTPS/access controls separately. 
 
 ### Updating an existing installation
 
-Do **not** repeat the fresh-install steps or overwrite your existing `.env`. Check `git status --short`, make a backup with `sudo ./scripts/backup.sh`, then follow [QUICKSTART.md](QUICKSTART.md) and the [latest release notes](RELEASE-0.8.9.md) for a safe fast-forward pull and only the Docker services changed by that release. **Never use `docker compose down -v`** on a deployment with data you want to keep.
+Do **not** repeat the fresh-install steps or overwrite your existing `.env`. Check `git status --short`, make a backup with `sudo ./scripts/backup.sh`, then follow [QUICKSTART.md](QUICKSTART.md) and the [latest release notes](RELEASE-0.9.0.md) for a safe fast-forward pull and only the Docker services changed by that release. **Never use `docker compose down -v`** on a deployment with data you want to keep.
 
 ## Features and capabilities
 
@@ -84,7 +84,7 @@ Do **not** repeat the fresh-install steps or overwrite your existing `.env`. Che
 - **Radio Monitor:** One consolidated page for radio health, telemetry, routing diagnostics and outbound evidence. Track RX/TX packet rates, flood versus direct traffic, receive errors, RSSI, SNR when available, noise floor, uptime, and suspected radio resets.
 - **Nodes and contacts:** Discover MeshCore contacts, identify companions, repeaters, room servers, and sensors with distinct markers, and maintain a separate address book with nicknames, favorites, and notes.
 - **Node map:** Plot nodes with advertised or manually assigned coordinates, including a private location marker for the local station.
-- **Radio configuration:** Manage supported radio parameters, messaging channels, path-hash modes, and outgoing region scopes through the web interface.
+- **Radio configuration:** Manage radio parameters, explicit Default Public, hashtag and private/custom channel modes, preserve existing channel keys, and configure path-hash modes and outgoing region scopes.
 - **Identity and advertisements:** Configure the local node's fixed coordinates and location-sharing policy, and manually issue local or flood advertisements with confirmation and cooldown safeguards.
 - **Monitoring and history:** Store telemetry, messages, and events in PostgreSQL; visualize long-term trends in Grafana and collect operational metrics with Prometheus.
 - **Email digests:** Optionally schedule operational summaries of messages, radio health, and issues using configurable SMTP delivery.
@@ -96,4 +96,4 @@ A Docker-based collector communicates with the T114 over USB serial and records 
 
 MeshCore Station runs with **USB Companion firmware**; it does not turn the connected radio into a mesh repeater. Radio acceptance or a transmitted-packet count does not by itself prove that another node received a message. Private map coordinates are not broadcast unless location sharing is explicitly enabled.
 
-**Current release:** `0.8.9` · [Project source](https://github.com/mgw24/meshcore-station)
+**Current release:** `0.9.0` · [Project source](https://github.com/mgw24/meshcore-station)

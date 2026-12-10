@@ -18,9 +18,11 @@ assert.doesNotMatch(saveHandler, /channel-confirm/, 'No typed confirmation in sa
 assert.match(saveHandler, /method:'PUT'/, 'Save uses the existing channel PUT endpoint');
 assert.match(saveHandler, /await pollCommand\(x\.id\)/, 'Save waits for radio command result');
 assert.match(saveHandler, /channelSaveStatus\(err\.message,true\)/, 'Save errors display inline');
-assert.match(saveHandler, /!configured && !secret && !name\.startsWith\('#'\)/, 'Hashtag channels may leave the key blank');
+assert.match(saveHandler, /key_mode:mode/, 'Explicit mode sent to API');
+assert.match(html, /id="channel-mode"/, 'Explicit channel type selector');
+assert.match(saveHandler, /mode==='hashtag'/, 'Hashtag validation');
 assert.match(html, /id="channel-save-status"/, 'Inline save status is available');
-assert.match(html, /app\.js\?v=089/, 'Browser cache is invalidated');
+assert.match(html, /app\.js\?v=090/, 'Browser cache is invalidated');
 assert.doesNotMatch(api, /body\.confirm != 'SAVE CHANNEL'/, 'Server no longer demands typed confirmation');
 assert.match(api, /class ChannelUpdate\(BaseModel\):\s+name:.*\s+secret_hex: str \| None = None/, 'API still accepts channel name and optional key');
 assert.match(api, /body\.confirm != f'DELETE CHANNEL \{index\}'/, 'Delete confirmation remains protected');
