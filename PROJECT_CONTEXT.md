@@ -63,3 +63,5 @@ not examples or older instructions.
 - Avoid hardcoding a private individual's hostnames, IPs or identity in source.
 - Published repository may be public: assume all committed text is world-readable.
 - Direct GitHub integration is not access to the user's VM or Portainer.
+
+- 0.9.0: Explicit channel key modes, non-secret key classification, maintenance script permissions, and database-failure cleanup resilience. No automatic radio reconfiguration.

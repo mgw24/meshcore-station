@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MeshCore Station</title><link rel="stylesheet" href="/assets/style.css?v=089"></head>
+<title>MeshCore Station</title><link rel="stylesheet" href="/assets/style.css?v=090"></head>
 <body>
 <div id="login-screen" class="login-screen"><form id="login-form" class="login-card">
   <div class="brand-orb">◉</div><h1>MeshCore Station</h1><p>Private network operations console</p>
@@ -23,7 +23,7 @@
   </nav><div class="nav-label">MAINTENANCE</div>
   <nav><button class="nav" data-view="radio">⚙ <span>Radio Settings</span></button><button class="nav" data-view="channels">⊞ <span>Channels</span></button><button class="nav" data-view="routing">⇢ <span>Routing &amp; Regions</span></button><button class="nav" data-view="firmware">⬡ <span>Firmware Manager</span></button><button class="nav" data-view="digest">✉ <span>Email Digests</span></button>
     <a class="nav" href="#" id="grafana-link" target="_blank" rel="noopener">▥ <span>Grafana</span></a>
-  </nav><div class="side-footer"><div>MeshCore 0.8.9 · USB Companion</div><button id="logout" class="subtle">Sign out ↗</button></div>
+  </nav><div class="side-footer"><div>MeshCore 0.9.0 · USB Companion</div><button id="logout" class="subtle">Sign out ↗</button></div>
 </aside>
 <main><header class="topbar"><div><span class="eyebrow">NETWORK MONITORING</span><h1 id="page-title">Overview</h1></div>
   <div class="top-actions"><span id="mode-badge" class="pill">Checking…</span><span id="connection-badge" class="pill red">● Offline</span><button id="logout-mobile" class="subtle mobile-only" type="button">Sign out</button><button id="refresh" class="icon-button" aria-label="Refresh now" title="Refresh now">↻</button></div>
@@ -157,14 +157,15 @@
 <section id="view-radio" class="view" hidden><div class="two-col"><article class="panel"><div class="panel-head"><h2>Radio configuration</h2><button id="radio-read" class="button secondary">Read from T114</button></div><pre id="radio-current" class="text-block">Not read yet</pre><p class="hint">Changes are queued to the running collector. Ensure the T114 is the correct 915 MHz hardware variant before changing RF parameters.</p></article><article class="panel"><div class="panel-head"><h2>Update node settings</h2></div><form id="radio-settings-form"><label>Node name<input id="radio-name" maxlength="31" placeholder="MeshCore-Station"></label><label>TX power in dBm (optional)<input id="radio-power" type="number" min="2" max="22" placeholder="Leave empty to keep current"></label><label>Frequency preset<select id="radio-preset"><option value="">Keep existing radio parameters</option><option value="us">USA/Canada 910.525 MHz, BW62.5, SF7, CR5</option></select></label><label>Type APPLY RADIO to confirm<input id="radio-confirm" placeholder="APPLY RADIO" required></label><button class="button primary" type="submit">Apply radio settings</button></form><p class="hint">Messaging channels: <span id="radio-channel-list">Not loaded</span>. Changing channel secrets is intentionally not offered here until secure backup and compatibility checks are implemented.</p></article></div></section>
 <section id="view-channels" class="view" hidden>
  <article class="panel"><div class="panel-head"><div><span class="eyebrow">COMPANION CHANNEL SLOTS</span><h2>Channel management</h2></div><button id="channels-refresh" class="button secondary">Read channels from T114</button></div>
- <p class="bodycopy">Manage slots 0–7. Channel secrets are never displayed or returned to the browser. To rename an existing channel, leave the key empty; the collector reads and preserves the existing key on the radio. Saving a new key replaces the current key.</p>
+ <p class="bodycopy">Manage slots 0–7. Choose a channel type explicitly. Key classification is based on radio readback when available; keys are never displayed. Default Public and hashtag channels are not private. No channel is modified until you save.</p>
  <div class="table-scroll"><table><thead><tr><th>SLOT</th><th>CHANNEL NAME</th><th>STATUS</th><th></th></tr></thead><tbody id="channels-table"></tbody></table></div>
  </article>
  <div class="two-col"><article class="panel"><h2>Create or edit channel</h2><form id="channel-form">
  <label>Channel slot<select id="channel-slot" required></select></label>
- <label>Channel name<input id="channel-name" maxlength="31" placeholder="Public" required></label>
- <label>16-byte channel key (32 hexadecimal characters)<input id="channel-key" type="password" pattern="[0-9a-fA-F]{32}" maxlength="32" autocomplete="new-password" placeholder="Optional for #hashtag; blank preserves existing key"></label>
- <p id="channel-save-hint" class="hint" aria-live="polite">For a hashtag channel like #test, leave the key blank. Other new channels require a shared key.</p>
+ <label>Channel type<select id="channel-mode" required><option value="preserve">Keep existing key / rename</option><option value="public">Default Public</option><option value="hashtag">Hashtag channel</option><option value="private">Private / custom key</option></select></label>
+     <label>Channel name<input id="channel-name" maxlength="31" placeholder="Public or #name" required></label>
+ <label>16-byte channel key (32 hexadecimal characters)<input id="channel-key" type="password" pattern="[0-9a-fA-F]{32}" maxlength="32" autocomplete="new-password" placeholder="Required only for private mode" disabled></label>
+ <p id="channel-save-hint" class="hint" aria-live="polite">Choose Default Public, Hashtag, Private, or keep the existing key.</p>
   <p id="channel-save-status" class="hint" role="status" aria-live="polite"></p>
  <button class="button primary" type="submit">Save to radio</button></form>
  <p class="hint">Use the same name and 16-byte key as the mesh group you intend to join. Do not paste private keys into screenshots or chat.</p></article>
@@ -258,4 +259,4 @@
   <button class="button danger" type="submit">Start firmware update</button></form></article>
   <article class="panel"><div class="panel-head"><h2>Firmware update history</h2></div><div id="firmware-jobs" class="stream"></div><h3>Flash log</h3><pre id="firmware-log" class="log">Select a firmware job to see its log.</pre></article></div></section>
 </div><footer>MeshCore Station · Private deployment · Data stored locally · <span id="last-refresh">Not updated</span></footer></main>
-</div><div id="toast" class="toast" role="status" aria-live="polite"></div><script src="/assets/app.js?v=089"></script></body></html>
+</div><div id="toast" class="toast" role="status" aria-live="polite"></div><script src="/assets/app.js?v=090"></script></body></html>

@@ -207,33 +207,57 @@ function renderHealth(){const h=S.health;if(!h)return;
 function updateChannelSaveHint(){
  const slot=Number($('channel-slot').value);
  const configured=(S.channels?.slots||[]).find(c=>Number(c.index)===slot)?.configured;
- $('channel-save-hint').textContent=configured
-   ? 'Leave the key blank to keep the existing shared key; entering one replaces it.'
-   : 'For a public hashtag channel (#name), leave the key blank to derive it automatically. Private groups require an existing shared key.';
+ const mode=$('channel-mode').value;
+ $('channel-name').readOnly=mode==='public';
+ $('channel-key').disabled=mode!=='private';
+ $('channel-key').required=mode==='private';
+ $('channel-save-hint').textContent=({
+  public:'Uses the standard Public name and official default key. Saving replaces any key in this slot.',
+  hashtag:'Enter the exact #name (case-sensitive). Saving derives and installs its public key, replacing any old key.',
+  private:'Enter the original 32-digit shared key for a named private channel. Saving replaces any old key.',
+  preserve:configured?'Keeps the existing key. Renaming a hashtag does not change its key; select Hashtag to join the new name.':'Select Public, Hashtag or Private for an empty slot.'
+ })[mode]||'Select a channel type.';
 }
+function resetChannelEditor(){
+ const slot=Number($('channel-slot').value);
+ const c=(S.channels?.slots||[]).find(c=>Number(c.index)===slot);
+ $('channel-mode').value=c?.configured?'preserve':'hashtag';
+ $('channel-name').value=c?.name||'';
+ $('channel-key').value='';
+ channelSaveStatus('');
+ updateChannelSaveHint();
+}
+$('channel-mode').addEventListener('change',()=>{
+ $('channel-key').value='';
+ if($('channel-mode').value==='public')$('channel-name').value='Public';
+ channelSaveStatus('');
+ updateChannelSaveHint();
+});
 function channelSaveStatus(message, failed=false){
  const el=$('channel-save-status');el.textContent=message;
  el.style.color=failed?'#ed8991':'';
 }
 function renderChannels(){const slots=S.channels?.slots||[];
- $('channels-table').innerHTML=slots.map(c=>`<tr><td>#${c.index}</td><td>${H(c.name||'—')}</td><td>${c.configured?'Configured':'Empty'}</td><td><button class="subtle" type="button" data-edit-channel="${c.index}">Edit</button></td></tr>`).join('');
+ $('channels-table').innerHTML=slots.map(c=>`<tr><td>#${c.index}</td><td>${H(c.name||'—')}</td><td>${c.configured?H(({public:'Default Public',hashtag:'Hashtag',custom:'Custom key',public_key_other_name:'Public key / other name',unknown:'Key unverified'})[c.key_kind]||'Key unverified'):'Empty'}</td><td><button class="subtle" type="button" data-edit-channel="${c.index}">Edit</button></td></tr>`).join('');
  const opts=slots.map(c=>`<option value="${c.index}">#${c.index} · ${H(c.name||'(empty)')}</option>`).join('');
  for(const id of ['channel-slot','channel-delete-slot']){const e=$(id),old=e.value;if(e.innerHTML!==opts){e.innerHTML=opts;if(slots.some(c=>String(c.index)===old))e.value=old}}
  updateChannelSaveHint();
 }
 $('channels-table').addEventListener('click',e=>{const idx=e.target.dataset.editChannel;if(idx===undefined)return;
- $('channel-slot').value=idx;$('channel-name').value=S.channels.slots.find(c=>String(c.index)===idx)?.name||'';$('channel-key').value='';channelSaveStatus('');updateChannelSaveHint();$('channel-name').focus()});
-$('channel-slot').addEventListener('change',()=>{channelSaveStatus('');$('channel-key').value='';updateChannelSaveHint()});
+ $('channel-slot').value=idx;resetChannelEditor();$('channel-mode').focus()});
+$('channel-slot').addEventListener('change',resetChannelEditor);
 $('channel-delete-slot').addEventListener('change',e=>{$('channel-delete-confirm').placeholder='DELETE CHANNEL '+e.target.value});
 $('channel-form').addEventListener('submit',async e=>{e.preventDefault();const btn=e.submitter;btn.disabled=true;
  try{
-  const idx=Number($('channel-slot').value),name=$('channel-name').value.trim(),secret=$('channel-key').value.trim();
+  const idx=Number($('channel-slot').value),mode=$('channel-mode').value,name=mode==='public'?'Public':$('channel-name').value.trim(),secret=mode==='private'?$('channel-key').value.trim():'';
   const configured=(S.channels?.slots||[]).find(c=>Number(c.index)===idx)?.configured;
-  if(!name)throw Error('Enter a channel name.');
-  if(secret && !/^[0-9a-fA-F]{32}$/.test(secret))throw Error('Shared key must be 32 hexadecimal characters.');
-  if(!configured && !secret && !name.startsWith('#'))throw Error('For a new private channel, enter its shared key. Hashtag channels (#name) derive their key automatically.');
+  if(!name || new TextEncoder().encode(name).length>31 || name.includes('\x00'))throw Error('Enter a channel name of 1–31 UTF-8 bytes.');
+  if(mode==='preserve' && !configured)throw Error('Choose a channel type for this empty slot.');
+  if(mode==='hashtag' && (!name.startsWith('#') || name.length<2))throw Error('Enter the exact #hashtag channel name.');
+  if(mode==='private' && (name.startsWith('#') || name==='Public'))throw Error('Use a non-hashtag private channel name.');
+  if(mode==='private' && (!/^[0-9a-fA-F]{32}$/.test(secret) || /^0{32}$/.test(secret)))throw Error('Enter a nonzero 32-digit hexadecimal shared key.');
   channelSaveStatus('Saving channel to T114…');
-  const x=await request('/api/channels/'+idx,{method:'PUT',body:JSON.stringify({name,secret_hex:secret||null})});
+  const x=await request('/api/channels/'+idx,{method:'PUT',body:JSON.stringify({name,secret_hex:secret||null,key_mode:mode})});
   await pollCommand(x.id);
   $('channel-key').value='';
   await refresh();

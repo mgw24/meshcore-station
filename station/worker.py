@@ -13,7 +13,7 @@ from station.tx_tracking import expected_ack, received_ack, match_channel_echo
 from station.geo import contact_role
 from station.node_adverts import advertise_wait, coords_ok
 from station.secure import unseal_key
-from station.channel_keys import select_channel_key
+from station.channel_keys import select_channel_key, explicit_channel_key, channel_key_kind
 from station.db import (initialize, Session, Contact, Message, Sample, Alert, Command, AddressEntry, RxActivity,
                         RadioEvent, TxEvidence, StationStatus, status_set, record_event, utcnow)
 
@@ -258,7 +258,7 @@ class Collector:
                 result = await asyncio.wait_for(self.mesh.commands.get_channel(index), timeout=5)
                 if result.type != EventType.ERROR and isinstance(result.payload, dict):
                     name = str(result.payload.get('channel_name') or result.payload.get('name') or '')[:50]
-                    entry.update(name=name, configured=bool(name))
+                    entry.update(name=name, configured=bool(name), key_kind=channel_key_kind(name, result.payload))
             except Exception as exc:
                 log.debug('Channel %d unavailable: %s', index, exc)
             channels.append(entry)
@@ -534,18 +534,27 @@ class Collector:
             else:
                 name = args['name']
                 sealed = args.get('sealed_key')
-                if sealed:
-                    secret = unseal_key(sealed)
+                requested = args.get('key_mode')
+                if requested in ('public', 'hashtag', 'private'):
+                    secret, mode = explicit_channel_key(requested, name, unseal_key(sealed) if sealed else None)
+                elif requested not in (None, 'preserve'):
+                    raise ValueError('Unknown channel key mode')
+                elif sealed:
+                    if requested == 'preserve':
+                        raise ValueError('Preserve mode does not accept a replacement key')
+                    secret, mode = unseal_key(sealed), 'custom'
                 else:
-                    old = await self.mesh.commands.get_channel(idx)
+                    old = await asyncio.wait_for(self.mesh.commands.get_channel(idx), timeout=12)
                     if old.type == EventType.ERROR:
                         raise RuntimeError('Cannot read current channel; cannot safely choose shared key')
                     old_payload = old.payload if isinstance(old.payload, dict) else {}
+                    if requested == 'preserve' and not (old_payload.get('channel_name') or old_payload.get('name')):
+                        raise ValueError('No existing channel to preserve')
                     secret, mode = select_channel_key(name, old_payload)
                 if len(secret) != 16: raise ValueError('Channel secret must be exactly 16 bytes')
                 response = await self.mesh.commands.set_channel(idx, name, secret)
                 if response.type == EventType.ERROR: raise RuntimeError('Radio rejected channel update')
-                record_event('channel_updated', {'index': idx, 'name': name})
+                record_event('channel_updated', {'index': idx, 'name': name, 'key_mode': mode})
             await self.refresh_channels()
             return {'accepted': True, 'index': idx}
         raise ValueError('Unsupported command')
@@ -628,13 +637,22 @@ async def main():
         try:
             await worker.run_session()
         except asyncio.CancelledError:
-            await worker.close()
+            try:
+                await worker.close()
+            except Exception:
+                log.exception('Collector shutdown cleanup failed')
             raise
         except Exception as exc:
             log.exception('Collector session failed')
-            await worker.close()
-            status_set('radio', {'connected': False, 'mode': worker.mode, 'error': str(exc)[:300]})
-            worker.alert_failure(str(exc))
+            try:
+                await worker.close()
+            except Exception:
+                log.exception('Collector recovery cleanup failed')
+            try:
+                status_set('radio', {'connected': False, 'mode': worker.mode, 'error': str(exc)[:300]})
+                worker.alert_failure(str(exc))
+            except Exception:
+                log.exception('Unable to persist collector failure; retrying session')
             await asyncio.sleep(10)
 
 if __name__ == '__main__': asyncio.run(main())
