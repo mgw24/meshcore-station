@@ -25,7 +25,6 @@ def api(monkeypatch, tmp_path):
     db_session = sessionmaker(bind=engine, expire_on_commit=False)
     monkeypatch.setattr(web, 'Session', db_session)
     monkeypatch.setattr(web, 'initialize', lambda: None)
-    monkeypatch.setattr(web, 'SPOOL_DIR', tmp_path)
     web.app.dependency_overrides.clear()
     now = datetime(2026, 11, 17, 20, 0, tzinfo=timezone.utc)
     with db_session.begin() as db:

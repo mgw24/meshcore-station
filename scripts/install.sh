@@ -29,20 +29,7 @@ else
   docker compose version >/dev/null || { echo 'Docker Compose plugin is required'; exit 1; }
 fi
 systemctl enable --now docker
-mkdir -p /opt/meshcore-flasher-venv
-if [ ! -x /opt/meshcore-flasher-venv/bin/python ]; then
-  rm -rf /opt/meshcore-flasher-venv
-  python3 -m venv /opt/meshcore-flasher-venv
-fi
-/opt/meshcore-flasher-venv/bin/pip install --upgrade pip wheel
-/opt/meshcore-flasher-venv/bin/pip install adafruit-nrfutil
-for p in jobs packages states logs; do mkdir -p "/opt/meshcore-station/runtime/spool/$p"; done
-chown -R 10001:10001 /opt/meshcore-station/runtime/spool
-chmod 0750 /opt/meshcore-station/runtime/spool /opt/meshcore-station/runtime/spool/*
 [ -f .env ] || ./scripts/configure.sh
 chmod 0600 .env
 ./scripts/enable-digests.sh
-install -m 0644 firmware-agent/meshcore-firmware-agent.service /etc/systemd/system/
-systemctl daemon-reload
-systemctl enable --now meshcore-firmware-agent
 printf '\nInstalled host dependencies. Next: sudo ./scripts/start.sh\n'

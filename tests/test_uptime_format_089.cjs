@@ -19,5 +19,5 @@ for(const [seconds,expected] of [
 assert.match(js,/\$\('trend-uptime'\)\.textContent=durationFmt089\(d\.latest\?\.uptime_secs\)/);
 assert.match(js,/keys\[0\]==='uptime_secs'\?durationFmt089/, 'Uptime plot must show duration ticks');
 assert.match(html,/Radio uptime · days, hours, minutes/);
-assert.match(html,/app\.js\?v=090/);
+assert.match(html,/app\.js\?v=091/);
 console.log('0.8.9 radio uptime duration: 17 checks passed');

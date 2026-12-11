@@ -15,6 +15,8 @@ git status --short
 sudo ./scripts/backup.sh
 ```
 
+For upgrades from versions before 0.9.1, ensure any firmware flash has finished and disable the retired host-side agent before pulling: `sudo systemctl disable --now meshcore-firmware-agent.service` (skip if the unit does not exist). After pulling, follow the release notes to remove the retired unit. Firmware history on disk is retained. Never interrupt an active flash.
+
 Only fast-forward a clean local `main`. If files are modified or untracked, review and back up those changes first.
 
 ```bash
@@ -48,6 +50,6 @@ The default application host port is `8088`, configurable through `APP_PORT`. Th
 
 Open the web application, check Radio Monitor, Messages, Channels, and Grafana. An online radio and successful transmit acceptance do **not** guarantee another node received a message.
 
-Review the three retained recent release notes: [0.8.8](RELEASE-0.8.8.md), [0.8.9](RELEASE-0.8.9.md), and [0.9.0](RELEASE-0.9.0.md).
+Review the three retained recent release notes: [0.8.9](RELEASE-0.8.9.md), [0.9.0](RELEASE-0.9.0.md), and [0.9.1](RELEASE-0.9.1.md).
 
 The README contains a prominent **AI Development Disclosure**. All changes should pass the protected `main` branch's automated tests before merging.

@@ -1,4 +1,4 @@
-# MeshCore Station 0.9.0
+# MeshCore Station 0.9.1
 
 **MeshCore Station** is a self-hosted web console for operating and monitoring a MeshCore USB Companion radio. It is built for a Heltec T114 V2 connected to an Ubuntu Linux server or virtual machine, with browser access from desktop and mobile devices.
 
@@ -18,7 +18,7 @@ MeshCore Station is an independent community project, **not an official MeshCore
 
 **Before you begin:**
 
-- Connect a compatible **Heltec T114 V2** flashed with **MeshCore USB Companion** firmware (not repeater firmware). Use the appropriate MeshCore firmware flashing instructions for your board before starting Station.
+- Connect a compatible **Heltec T114 V2** flashed with **MeshCore USB Companion** firmware (not repeater firmware). Use the [official MeshCore Web Flasher](https://flasher.meshcore.io/) directly on a computer, not through ESXi USB passthrough, before starting Station.
 - Have a working network connection, `sudo` access, and the radio connected by a USB data cable. Identify its Linux serial device (usually `/dev/ttyACM0`); only one service should control it.
 - Choose an IPv4 address for the Ubuntu VM that your browser can reach over a trusted LAN/VPN. The installer defaults to `127.0.0.1`, which allows access **only from the VM**; use your VM's private address for access from another device. Do not bind the dashboard directly to an untrusted public network.
 
@@ -44,7 +44,7 @@ sudo ./scripts/install.sh
 sudo ./scripts/start.sh
 ```
 
-The installer checks for **Ubuntu 24.04**, installs host prerequisites and Docker/Compose if needed, sets up the firmware-flashing agent, and runs interactive configuration **only when `.env` does not exist**. At the prompts, enter the VM's reachable private IPv4 address, radio device (for example `/dev/ttyACM0`), web admin username, and a password of at least 12 characters. The installer generates PostgreSQL, Grafana and session credentials in the **local `.env`** and prints a randomly generated Grafana admin password: save that password privately.
+The installer checks for **Ubuntu 24.04**, installs host prerequisites and Docker/Compose if needed, and runs interactive configuration **only when `.env` does not exist**. At the prompts, enter the VM's reachable private IPv4 address, radio device (for example `/dev/ttyACM0`), web admin username, and a password of at least 12 characters. The installer generates PostgreSQL, Grafana and session credentials in the **local `.env`** and prints a randomly generated Grafana admin password: save that password privately.
 
 **3. Check services and sign in:**
 
@@ -75,7 +75,7 @@ Configure the actual reverse-proxy routes and HTTPS/access controls separately. 
 
 ### Updating an existing installation
 
-Do **not** repeat the fresh-install steps or overwrite your existing `.env`. Check `git status --short`, make a backup with `sudo ./scripts/backup.sh`, then follow [QUICKSTART.md](QUICKSTART.md) and the [latest release notes](RELEASE-0.9.0.md) for a safe fast-forward pull and only the Docker services changed by that release. **Never use `docker compose down -v`** on a deployment with data you want to keep.
+Do **not** repeat the fresh-install steps or overwrite your existing `.env`. Check `git status --short`, make a backup with `sudo ./scripts/backup.sh`, then follow [QUICKSTART.md](QUICKSTART.md) and the [latest release notes](RELEASE-0.9.1.md) for a safe fast-forward pull and only the Docker services changed by that release. **Never use `docker compose down -v`** on a deployment with data you want to keep.
 
 ## Features and capabilities
 
@@ -88,7 +88,7 @@ Do **not** repeat the fresh-install steps or overwrite your existing `.env`. Che
 - **Identity and advertisements:** Configure the local node's fixed coordinates and location-sharing policy, and manually issue local or flood advertisements with confirmation and cooldown safeguards.
 - **Monitoring and history:** Store telemetry, messages, and events in PostgreSQL; visualize long-term trends in Grafana and collect operational metrics with Prometheus.
 - **Email digests:** Optionally schedule operational summaries of messages, radio health, and issues using configurable SMTP delivery.
-- **Firmware management:** Manage supported firmware update jobs through a separate host-side flashing agent.
+- **External firmware maintenance:** Update the radio directly from a computer using the official [MeshCore Web Flasher](https://flasher.meshcore.io/). Station deliberately does not flash firmware through a virtual machine.
 
 ## How it works
 
@@ -96,4 +96,4 @@ A Docker-based collector communicates with the T114 over USB serial and records 
 
 MeshCore Station runs with **USB Companion firmware**; it does not turn the connected radio into a mesh repeater. Radio acceptance or a transmitted-packet count does not by itself prove that another node received a message. Private map coordinates are not broadcast unless location sharing is explicitly enabled.
 
-**Current release:** `0.9.0` · [Project source](https://github.com/mgw24/meshcore-station)
+**Current release:** `0.9.1` · [Project source](https://github.com/mgw24/meshcore-station)
