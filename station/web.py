@@ -3,18 +3,15 @@ import csv
 import hashlib
 import hmac
 import io
-import json
 import os
 import re
 import secrets
 import time
-import uuid
-import zipfile
 from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
-from fastapi import FastAPI, Request, Response, HTTPException, UploadFile, File, Form, Depends
+from fastapi import FastAPI, Request, Response, HTTPException, Depends
 from fastapi.responses import FileResponse, StreamingResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
@@ -22,7 +19,7 @@ from prometheus_client import CollectorRegistry, Gauge, generate_latest, CONTENT
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, and_, or_, case
 from station.config import (USERNAME, HASH_SALT, PASSWORD_HASH, SESSION_SECRET,
-                            COOKIE_SECURE, SPOOL_DIR, RADIO_POWER_SOURCE)
+                            COOKIE_SECURE, RADIO_POWER_SOURCE)
 from station.geo import advertised_location, contact_role
 from station.health import packet_detail, delta, seconds_old
 from station.radio_diagnostics import sample_window, evidence_label
@@ -46,12 +43,10 @@ if not (HASH_SALT and PASSWORD_HASH and SESSION_SECRET and len(SESSION_SECRET) >
 async def station_lifespan(_app: FastAPI):
     # Use the supported FastAPI lifespan hook, preserving the old startup work.
     initialize()
-    for name in ('jobs', 'packages', 'states', 'logs'):
-        (SPOOL_DIR / name).mkdir(parents=True, exist_ok=True)
     yield
 
 
-app = FastAPI(title='MeshCore Station 0.9.0', docs_url=None, redoc_url=None,
+app = FastAPI(title='MeshCore Station 0.9.1', docs_url=None, redoc_url=None,
               openapi_url=None, lifespan=station_lifespan)
 BASE = Path(__file__).resolve().parent.parent
 app.mount('/assets', StaticFiles(directory=BASE / 'static'), name='assets')
@@ -160,7 +155,7 @@ def status(session=Depends(user_session)):
 
 @app.get('/api/version')
 def version(session=Depends(user_session)):
-    return {'version': '0.9.0', 'release': 'Explicit channel types and collector recovery'}
+    return {'version': '0.9.1', 'release': 'External-only firmware maintenance'}
 
 @app.get('/api/radio/diagnostics')
 def radio_diagnostics(hours: int = 24, session=Depends(user_session)):
@@ -195,7 +190,7 @@ def radio_diagnostics(hours: int = 24, session=Depends(user_session)):
     def val(key):
         row = status_rows.get(key)
         return (row.value or {}) if row else {}
-    return {'version': '0.9.0', 'window_hours': hours,
+    return {'version': '0.9.1', 'window_hours': hours,
             'collector_online': bool(age is not None and age < 35 and reported.get('connected')),
             'heartbeat_age_secs': age, 'traffic': sample_window(samples, now),
             'routing': {'observed': val('routing_observed'),
@@ -569,82 +564,6 @@ def export_messages(session=Depends(user_session)):
                 yield output.getvalue()
     return StreamingResponse(rows(), media_type='text/csv',
                              headers={'Content-Disposition': 'attachment; filename="meshcore-messages.csv"'})
-
-FIRMWARE_NAME = re.compile(r'^Heltec_t114(?:_without_display)?_companion_radio_usb[^/\\]*\.zip$', re.I)
-MAX_ZIP = 8 * 1024 * 1024
-
-def validate_firmware(filename: str, content: bytes):
-    if not FIRMWARE_NAME.fullmatch(filename):
-        raise ValueError('Use the official Heltec_t114_*companion_radio_usb*.zip (not BLE, repeater, UF2 or another board)')
-    if len(content) > MAX_ZIP or len(content) < 500:
-        raise ValueError('DFU ZIP must be between 500 bytes and 8 MiB')
-    with zipfile.ZipFile(io.BytesIO(content)) as archive:
-        if sum(entry.file_size for entry in archive.infolist()) > 20 * 1024 * 1024:
-            raise ValueError('Uncompressed firmware archive exceeds size limit')
-        files = set(archive.namelist())
-        if 'manifest.json' not in files: raise ValueError('Missing Nordic DFU manifest.json')
-        manifest = json.loads(archive.read('manifest.json'))
-        application = manifest.get('manifest', {}).get('application')
-        if not application: raise ValueError('Archive has no Nordic DFU application section')
-        for key in ('bin_file', 'dat_file'):
-            path = application.get(key, '')
-            if not isinstance(path, str) or path not in files or '/' in path or '\\' in path:
-                raise ValueError(f'Invalid Nordic DFU {key}')
-    return hashlib.sha256(content).hexdigest()
-
-@app.post('/api/firmware/upload')
-async def firmware_upload(request: Request, file: UploadFile = File(...), confirmation: str = Form(...),
-                          session=Depends(require_csrf)):
-    if confirmation != 'FLASH T114': raise HTTPException(422, 'Type FLASH T114 to confirm')
-    if file.content_type not in ('application/zip', 'application/x-zip-compressed', 'application/octet-stream', None):
-        raise HTTPException(422, 'Firmware must be a ZIP archive')
-    content = await file.read(MAX_ZIP + 1)
-    try: sha = validate_firmware(file.filename or '', content)
-    except (ValueError, zipfile.BadZipFile, KeyError, json.JSONDecodeError) as exc:
-        raise HTTPException(422, f'Invalid firmware package: {exc}')
-    if not SPOOL_DIR.is_dir(): raise HTTPException(503, 'Flashing agent spool unavailable')
-    for state_path in (SPOOL_DIR / 'states').glob('*.json'):
-        try:
-            if json.loads(state_path.read_text()).get('status') in ('queued', 'flashing', 'stopping', 'restarting'):
-                raise HTTPException(409, 'A flash is already pending or in progress')
-        except json.JSONDecodeError: continue
-    identifier = str(uuid.uuid4())
-    pkg = SPOOL_DIR / 'packages' / f'{identifier}.zip'
-    state = SPOOL_DIR / 'states' / f'{identifier}.json'
-    job = SPOOL_DIR / 'jobs' / f'{identifier}.json'
-    with pkg.open('xb') as out:
-        os.chmod(pkg, 0o640)
-        out.write(content)
-    state.write_text(json.dumps({'id': identifier, 'status': 'queued', 'filename': file.filename,
-                                 'sha256': sha, 'message': 'Waiting for host agent'}))
-    job.write_text(json.dumps({'id': identifier, 'filename': file.filename, 'sha256': sha}))
-    return {'id': identifier, 'status': 'queued', 'sha256': sha}
-
-def firmware_states():
-    base = SPOOL_DIR / 'states'
-    if not base.exists(): return []
-    jobs = []
-    for p in base.glob('*.json'):
-        try:
-            d = json.loads(p.read_text())
-            if re.fullmatch(r'[0-9a-f-]{36}', d.get('id', '')): jobs.append(d)
-        except (OSError, json.JSONDecodeError): pass
-    return sorted(jobs, key=lambda d: d['id'], reverse=True)[:30]
-
-@app.get('/api/firmware/jobs')
-def firmware_jobs(session=Depends(user_session)):
-    return firmware_states()
-
-@app.get('/api/firmware/jobs/{job_id}')
-def firmware_job(job_id: str, session=Depends(user_session)):
-    if not re.fullmatch(r'[0-9a-f-]{36}', job_id): raise HTTPException(400, 'Invalid job ID')
-    state = SPOOL_DIR / 'states' / f'{job_id}.json'
-    if not state.exists(): raise HTTPException(404, 'Job not found')
-    try: payload = json.loads(state.read_text())
-    except json.JSONDecodeError: raise HTTPException(503, 'Job state updating')
-    log_file = SPOOL_DIR / 'logs' / f'{job_id}.log'
-    payload['log'] = log_file.read_text(errors='replace')[-15000:] if log_file.exists() else ''
-    return payload
 
 class RadioSettings(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=31)

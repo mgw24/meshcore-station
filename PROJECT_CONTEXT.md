@@ -65,3 +65,5 @@ not examples or older instructions.
 - Direct GitHub integration is not access to the user's VM or Portainer.
 
 - 0.9.0: Explicit channel key modes, non-secret key classification, maintenance script permissions, and database-failure cleanup resilience. No automatic radio reconfiguration.
+
+- 0.9.1: Retire Station firmware flashing; use the official flasher directly on a computer to avoid ESXi USB re-enumeration issues. Remove firmware UI, API, root agent and spool mount. Existing host service must be retired separately during upgrade.

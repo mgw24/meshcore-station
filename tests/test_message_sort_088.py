@@ -24,7 +24,6 @@ def history_api(monkeypatch, tmp_path):
     session = sessionmaker(bind=engine, expire_on_commit=False)
     monkeypatch.setattr(web, 'Session', session)
     monkeypatch.setattr(web, 'initialize', lambda: None)
-    monkeypatch.setattr(web, 'SPOOL_DIR', tmp_path)
     web.app.dependency_overrides.clear()
     now = datetime(2026, 11, 22, 20, 0, tzinfo=timezone.utc)
     cases = [
