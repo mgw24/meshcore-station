@@ -67,3 +67,12 @@ not examples or older instructions.
 - 0.9.0: Explicit channel key modes, non-secret key classification, maintenance script permissions, and database-failure cleanup resilience. No automatic radio reconfiguration.
 
 - 0.9.1: Retire Station firmware flashing; use the official flasher directly on a computer to avoid ESXi USB re-enumeration issues. Remove firmware UI, API, root agent and spool mount. Existing host service must be retired separately during upgrade.
+
+## Companion contact policy (proposed for 0.9.2)
+
+- On collector reconnect, request the radio's auto-add config, enable chat/companion auto-add (bit 1) and oldest non-favorite replacement (bit 0), disable repeater auto-add (bit 2), and preserve existing room/sensor bits and hop limit.
+- Enable the firmware's per-type filtering mode through the supported MeshCore SDK command. Verify auto-add configuration with a second readback; expose result via `/api/status` and `/api/radio/diagnostics` under `contact_policy`.
+- The firmware, not PostgreSQL, enforces its device-dependent contact capacity (350 on the intended T114 configuration); do not infer or claim that the application guarantees a 350-record limit for every radio.
+- Replacement is **oldest non-favorite**, not necessarily least recently active. Favorite radio contacts are protected. If all contacts are favorites, a full list may reject additions.
+- This is future auto-add behavior only: existing repeaters on the radio are not purged, and observed repeater metadata may still be held in Station's node/contact history for diagnostics. No changes to packet forwarding.
+- The change is not active on a running T114 until the collector is deployed/restarted and `contact_policy.verified` returns true. Firmware may reject unsupported commands; failures are exposed and should not prevent basic collector operation.
