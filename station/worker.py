@@ -265,6 +265,11 @@ class Collector:
             confirmed = check.payload.get('config')
             if confirmed != desired:
                 raise RuntimeError('Contact policy readback differs from requested settings')
+            mode_check = await asyncio.wait_for(commands.send_appstart(), timeout=12)
+            if (mode_check is None or mode_check.type == EventType.ERROR
+                    or not isinstance(mode_check.payload, dict)
+                    or not (int(mode_check.payload.get('manual_add_contacts', 0)) & 1)):
+                raise RuntimeError('Contact type filtering mode could not be verified')
 
             status_set('contact_policy', {
                 'verified': True, 'config': confirmed, 'chat_auto_add': True,
