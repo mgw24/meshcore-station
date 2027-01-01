@@ -200,6 +200,7 @@ class Collector:
                 record_event('routing_scope_restore_failed', {'error': str(exc)[:160]})
         else:
             self.active_scope = None
+        await self.apply_contact_policy(own if 'own' in locals() else None)
         await self.mesh.start_auto_message_fetching()
         status_set('radio', {'connected': True, 'mode': 'serial', 'device': RADIO_DEVICE})
         with Session.begin() as db:
@@ -218,6 +219,68 @@ class Collector:
             except Exception: pass
             self.mesh = None
         status_set('radio', {'connected': False, 'mode': self.mode, 'device': RADIO_DEVICE})
+
+    async def apply_contact_policy(self, self_info=None):
+        """Configure firmware auto-add, not host-side contact deletion.
+
+        Exclude repeaters, include chat/companions, and overwrite the oldest
+        non-favourite contact at radio capacity. Preserve room/sensor choices,
+        hop limit, and any other existing auto-add flag bits.
+        """
+        from meshcore import EventType
+
+        commands = self.mesh.commands
+        if not all(hasattr(commands, name) for name in
+                   ('get_autoadd_config', 'set_autoadd_config', 'set_manual_add_contacts')):
+            status_set('contact_policy', {'verified': False, 'error': 'SDK lacks contact-policy commands'})
+            return
+
+        try:
+            current = await asyncio.wait_for(commands.get_autoadd_config(), timeout=12)
+            if current is None or current.type == EventType.ERROR or not isinstance(current.payload, dict):
+                raise RuntimeError('Radio did not return auto-add configuration')
+            value = current.payload.get('config')
+            if not isinstance(value, int) or not 0 <= value <= 255:
+                raise RuntimeError('Invalid auto-add configuration from radio')
+
+            # 0x01 overwrite oldest non-favorite; 0x02 chat; 0x04 repeater.
+            desired = (value | 0x01 | 0x02) & ~0x04
+            if desired != value:
+                result = await asyncio.wait_for(commands.set_autoadd_config(desired), timeout=12)
+                if result is None or result.type == EventType.ERROR:
+                    raise RuntimeError('Radio rejected auto-add configuration')
+
+            # The firmware applies the type-selection mask only when manual
+            # contact selection mode is enabled. Preserve unrelated radio
+            # preferences through the SDK's single-setting updater.
+            existing_mode = (self_info or {}).get('manual_add_contacts')
+            if existing_mode is not True and existing_mode != 1:
+                result = await asyncio.wait_for(commands.set_manual_add_contacts(True), timeout=12)
+                if result is None or result.type == EventType.ERROR:
+                    raise RuntimeError('Radio rejected contact type filtering')
+
+            check = await asyncio.wait_for(commands.get_autoadd_config(), timeout=12)
+            if check is None or check.type == EventType.ERROR or not isinstance(check.payload, dict):
+                raise RuntimeError('Contact policy readback failed')
+            confirmed = check.payload.get('config')
+            if confirmed != desired:
+                raise RuntimeError('Contact policy readback differs from requested settings')
+            mode_check = await asyncio.wait_for(commands.send_appstart(), timeout=12)
+            if (mode_check is None or mode_check.type == EventType.ERROR
+                    or not isinstance(mode_check.payload, dict)
+                    or not (int(mode_check.payload.get('manual_add_contacts', 0)) & 1)):
+                raise RuntimeError('Contact type filtering mode could not be verified')
+
+            status_set('contact_policy', {
+                'verified': True, 'config': confirmed, 'chat_auto_add': True,
+                'repeater_auto_add': False, 'overwrite_oldest_non_favorite': True,
+                'other_types_preserved': True, 'max_hops': check.payload.get('max_hops'),
+                'applied_at': utcnow().isoformat(),
+                'note': 'Firmware evicts oldest non-favorite, not least recently active; existing repeaters are not removed.'
+            })
+        except Exception as exc:
+            log.warning('Could not apply companion contact policy: %s', exc)
+            status_set('contact_policy', {'verified': False, 'error': str(exc)[:180]})
 
     async def refresh_contacts(self):
         from meshcore import EventType

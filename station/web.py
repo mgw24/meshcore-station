@@ -149,6 +149,7 @@ def status(session=Depends(user_session)):
                        'rssi': last.rssi, 'snr': last.snr,
                        'packets_rx': last.packets_rx, 'packets_tx': last.packets_tx} if last else None,
             'heartbeat_fresh': fresh, 'contact_sync': data.get('contact_sync', {}).get('value', {}),
+            'contact_policy': data.get('contact_policy', {}).get('value', {}),
             'channels': data.get('channels', {}).get('value', []),
             'radio_config': data.get('radio_config', {}).get('value', {}),
             'last_stats': data.get('last_stats', {}).get('value', {})}
@@ -172,7 +173,7 @@ def radio_diagnostics(hours: int = 24, session=Depends(user_session)):
         evidence = list(db.scalars(select(TxEvidence).where(TxEvidence.message_id.in_(ids))
                        .order_by(TxEvidence.ts)).all()) if ids else []
         status_rows = {r.key:r for r in db.scalars(select(StationStatus).where(
-            StationStatus.key.in_(['radio','worker_heartbeat','routing_policy','routing_observed','contact_sync','radio_config']))).all()}
+            StationStatus.key.in_(['radio','worker_heartbeat','routing_policy','routing_observed','contact_sync','contact_policy','radio_config']))).all()}
     related = {}
     for row in evidence:
         related.setdefault(row.message_id, []).append(row)
@@ -195,7 +196,7 @@ def radio_diagnostics(hours: int = 24, session=Depends(user_session)):
             'heartbeat_age_secs': age, 'traffic': sample_window(samples, now),
             'routing': {'observed': val('routing_observed'),
                         'managed_policy': {k:val('routing_policy').get(k) for k in ('default_scope','scope_configured','channel_scopes')}},
-            'contact_sync': val('contact_sync'), 'radio_config': val('radio_config'),
+            'contact_sync': val('contact_sync'), 'contact_policy': val('contact_policy'), 'radio_config': val('radio_config'),
             'transmissions': timeline,
             'limitations': ['Packet counters include non-chat traffic.',
                 'Counter reset intervals are not added to packet totals.',
